@@ -1,0 +1,461 @@
+// src/pages/RetirementWealthModel.jsx
+import React, { useMemo, useState } from "react";
+
+const currency = (n) =>
+  n == null
+    ? "-"
+    : n.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0,
+      });
+
+const percent = (n) =>
+  n == null ? "-" : `${n.toFixed(1).replace(/\.0$/, "")}%`;
+
+const clamp = (value, min, max) =>
+  Math.min(max, Math.max(min, Number(value) || 0));
+
+const defaultInputs = {
+  profile: "balanced",
+  totalPlanAssets: 7000000000, // $7B
+  totalParticipants: 75000,
+
+  activePct: 60, // %
+  turnoverRate: 15, // %
+  rolloverRate: 7, // %
+  avgRolloverBalance: 130000, // $
+
+  wmConversionRate: 10, // %
+  outsideAssetMultiplier: 1.3, // x
+  activeAdviceCaptureRate: 2, // %
+  avgActiveAdviceAUM: 75000, // $
+  advisoryFeePct: 0.8, // %
+};
+
+export default function RetirementWealthModel() {
+  const [inputs, setInputs] = useState(defaultInputs);
+
+  const update = (key, value) => {
+    setInputs((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const {
+    totalPlanAssets,
+    totalParticipants,
+    activePct,
+    turnoverRate,
+    rolloverRate,
+    avgRolloverBalance,
+    wmConversionRate,
+    outsideAssetMultiplier,
+    activeAdviceCaptureRate,
+    avgActiveAdviceAUM,
+    advisoryFeePct,
+  } = inputs;
+
+  const results = useMemo(() => {
+    const tp = Math.max(totalParticipants || 0, 0);
+    const tpa = Math.max(totalPlanAssets || 0, 0);
+
+    const active = (tp * activePct) / 100;
+    const termedPerYear = (active * turnoverRate) / 100;
+
+    const rolloverEvents = (tp * rolloverRate) / 100;
+
+    const wmConv = wmConversionRate / 100;
+    const apAdviceRate = activeAdviceCaptureRate / 100;
+    const feeRate = advisoryFeePct / 100;
+
+    const rolloverAUMCaptured =
+      rolloverEvents * wmConv * avgRolloverBalance;
+
+    const outsideAUMFromRollovers =
+      rolloverAUMCaptured * outsideAssetMultiplier;
+
+    const activeWMClients = active * apAdviceRate;
+    const activeAUM = activeWMClients * avgActiveAdviceAUM;
+
+    const totalNewAUM =
+      rolloverAUMCaptured + outsideAUMFromRollovers + activeAUM;
+
+    const impliedAvgBalance = tp ? tpa / tp : 0;
+    const estAnnualFeeRevenue = totalNewAUM * feeRate;
+
+    return {
+      active,
+      termedPerYear,
+      rolloverEvents,
+      rolloverAUMCaptured,
+      outsideAUMFromRollovers,
+      activeWMClients,
+      activeAUM,
+      totalNewAUM,
+      impliedAvgBalance,
+      estAnnualFeeRevenue,
+    };
+  }, [
+    totalPlanAssets,
+    totalParticipants,
+    activePct,
+    turnoverRate,
+    rolloverRate,
+    avgRolloverBalance,
+    wmConversionRate,
+    outsideAssetMultiplier,
+    activeAdviceCaptureRate,
+    avgActiveAdviceAUM,
+    advisoryFeePct,
+  ]);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-50">
+      <div className="mx-auto max-w-6xl px-4 py-10 lg:py-14">
+        {/* Header */}
+        <header className="mb-8 lg:mb-10">
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            401(k) Wealth Management Opportunity Model
+          </h1>
+          <p className="mt-3 max-w-3xl text-sm text-slate-300">
+            Estimate the annual wealth-management opportunity from a single
+            retirement plan. Adjust participant turnover, rollover behavior,
+            and conversion assumptions to see how new AUM and fee revenue move.
+          </p>
+        </header>
+
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          {/* LEFT: Inputs */}
+          <div className="space-y-6">
+            {/* Plan Profile */}
+            <section className="rounded-2xl bg-slate-900/70 p-5 shadow-lg shadow-slate-950/60 ring-1 ring-slate-800">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                1. Plan Profile
+              </h2>
+
+              <div className="mt-4 space-y-5">
+                {/* Plan size & participants */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-slate-300">
+                      Total plan assets
+                    </label>
+                    <span className="text-xs text-slate-400">
+                      {currency(totalPlanAssets)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={100_000_000}
+                    max={20_000_000_000}
+                    step={50_000_000}
+                    value={totalPlanAssets}
+                    onChange={(e) =>
+                      update(
+                        "totalPlanAssets",
+                        clamp(e.target.value, 100_000_000, 20_000_000_000)
+                      )
+                    }
+                    className="mt-2 w-full accent-sky-400"
+                  />
+                  <input
+                    type="number"
+                    className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs"
+                    value={totalPlanAssets}
+                    onChange={(e) =>
+                      update(
+                        "totalPlanAssets",
+                        clamp(e.target.value, 0, 50_000_000_000)
+                      )
+                    }
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-slate-300">
+                      Total participants
+                    </label>
+                    <span className="text-xs text-slate-400">
+                      {results && totalParticipants.toLocaleString("en-US")}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1000}
+                    max={200000}
+                    step={500}
+                    value={totalParticipants}
+                    onChange={(e) =>
+                      update(
+                        "totalParticipants",
+                        clamp(e.target.value, 1000, 200000)
+                      )
+                    }
+                    className="mt-2 w-full accent-sky-400"
+                  />
+                  <input
+                    type="number"
+                    className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-xs"
+                    value={totalParticipants}
+                    onChange={(e) =>
+                      update(
+                        "totalParticipants",
+                        clamp(e.target.value, 0, 500000)
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Participants & Turnover */}
+            <section className="rounded-2xl bg-slate-900/70 p-5 shadow-lg shadow-slate-950/60 ring-1 ring-slate-800">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                2. Participants & Turnover
+              </h2>
+
+              <div className="mt-4 space-y-5 text-xs">
+                <SliderInput
+                  label="% of participants who are active employees"
+                  value={activePct}
+                  min={30}
+                  max={80}
+                  step={1}
+                  suffix="%"
+                  onChange={(v) => update("activePct", v)}
+                />
+                <SliderInput
+                  label="Annual employee turnover rate (of active employees)"
+                  value={turnoverRate}
+                  min={5}
+                  max={30}
+                  step={1}
+                  suffix="%"
+                  onChange={(v) => update("turnoverRate", v)}
+                />
+                <SliderInput
+                  label="Rollover / distribution rate (of all participants)"
+                  value={rolloverRate}
+                  min={2}
+                  max={12}
+                  step={0.5}
+                  suffix="%"
+                  onChange={(v) => update("rolloverRate", v)}
+                />
+                <SliderInput
+                  label="Average rollover balance"
+                  value={avgRolloverBalance}
+                  min={50000}
+                  max={250000}
+                  step={5000}
+                  formatValue={(v) => currency(v)}
+                  onChange={(v) => update("avgRolloverBalance", v)}
+                />
+              </div>
+            </section>
+
+            {/* WM Conversion */}
+            <section className="rounded-2xl bg-slate-900/70 p-5 shadow-lg shadow-slate-950/60 ring-1 ring-slate-800">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                3. Wealth Management Conversion
+              </h2>
+
+              <div className="mt-4 space-y-5 text-xs">
+                <SliderInput
+                  label="WM conversion rate on rollover events"
+                  value={inputs.wmConversionRate}
+                  min={3}
+                  max={20}
+                  step={0.5}
+                  suffix="%"
+                  onChange={(v) => update("wmConversionRate", v)}
+                />
+                <SliderInput
+                  label="Outside asset multiplier (x rollover AUM)"
+                  value={inputs.outsideAssetMultiplier}
+                  min={0.5}
+                  max={3}
+                  step={0.1}
+                  onChange={(v) => update("outsideAssetMultiplier", v)}
+                />
+                <SliderInput
+                  label="Active-participant advice capture rate"
+                  value={inputs.activeAdviceCaptureRate}
+                  min={0.5}
+                  max={5}
+                  step={0.1}
+                  suffix="%"
+                  onChange={(v) => update("activeAdviceCaptureRate", v)}
+                />
+                <SliderInput
+                  label="Avg AUM per active advice client"
+                  value={inputs.avgActiveAdviceAUM}
+                  min={25000}
+                  max={200000}
+                  step={5000}
+                  formatValue={(v) => currency(v)}
+                  onChange={(v) => update("avgActiveAdviceAUM", v)}
+                />
+                <SliderInput
+                  label="Advisory fee on new AUM"
+                  value={inputs.advisoryFeePct}
+                  min={0.4}
+                  max={1.5}
+                  step={0.05}
+                  suffix="%"
+                  onChange={(v) => update("advisoryFeePct", v)}
+                />
+              </div>
+            </section>
+          </div>
+
+          {/* RIGHT: Summary */}
+          <div className="space-y-6">
+            {/* Plan Snapshot */}
+            <section className="rounded-2xl bg-slate-900/80 p-5 shadow-lg shadow-slate-950/60 ring-1 ring-slate-800">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                Plan Snapshot
+              </h2>
+              <div className="mt-4 space-y-2 text-sm">
+                <Row label="Total plan assets">
+                  {currency(totalPlanAssets)}
+                </Row>
+                <Row label="Total participants">
+                  {totalParticipants.toLocaleString("en-US")}
+                </Row>
+                <Row label="Implied avg balance / participant">
+                  {currency(results.impliedAvgBalance)}
+                </Row>
+              </div>
+            </section>
+
+            {/* Participant Flow */}
+            <section className="rounded-2xl bg-slate-900/80 p-5 shadow-lg shadow-slate-950/60 ring-1 ring-slate-800">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                Participant Flow (Annual)
+              </h2>
+              <div className="mt-4 space-y-2 text-sm">
+                <Row label="Active participants">
+                  {results.active.toLocaleString("en-US")}
+                </Row>
+                <Row label="Employees leaving company">
+                  {results.termedPerYear.toLocaleString("en-US")}
+                </Row>
+                <Row label="Rollover / distribution events">
+                  {results.rolloverEvents.toLocaleString("en-US")}
+                </Row>
+              </div>
+            </section>
+
+            {/* WM Opportunity */}
+            <section className="rounded-2xl bg-slate-900/80 p-5 shadow-lg shadow-slate-950/60 ring-1 ring-slate-800">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                Wealth Management Opportunity (Annual)
+              </h2>
+              <div className="mt-4 space-y-2 text-sm">
+                <Row label="Rollover AUM captured">
+                  {currency(results.rolloverAUMCaptured)}
+                </Row>
+                <Row label="Outside AUM from rollover clients">
+                  {currency(results.outsideAUMFromRollovers)}
+                </Row>
+                <Row label="Active-participant WM AUM">
+                  {currency(results.activeAUM)}
+                </Row>
+                <div className="mt-4 border-t border-slate-800 pt-4">
+                  <Row label="Total new AUM opportunity">
+                    <span className="font-semibold text-sky-300">
+                      {currency(results.totalNewAUM)}
+                    </span>
+                  </Row>
+                </div>
+              </div>
+            </section>
+
+            {/* Fee Economics */}
+            <section className="rounded-2xl bg-slate-900/80 p-5 shadow-lg shadow-slate-950/60 ring-1 ring-slate-800">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                Fee Economics
+              </h2>
+              <div className="mt-4 space-y-2 text-sm">
+                <Row label="Advisory fee on AUM">
+                  {percent(advisoryFeePct)}
+                </Row>
+                <Row label="Estimated annual fee revenue on new AUM">
+                  <span className="font-semibold text-emerald-300">
+                    {currency(results.estAnnualFeeRevenue)}
+                  </span>
+                </Row>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SliderInput({
+  label,
+  value,
+  min,
+  max,
+  step,
+  suffix,
+  formatValue,
+  onChange,
+}) {
+  const display =
+    typeof formatValue === "function"
+      ? formatValue(value)
+      : suffix
+      ? `${value}${suffix}`
+      : value;
+
+  const handleRange = (e) => {
+    const v = clamp(e.target.value, min, max);
+    onChange(v);
+  };
+
+  const handleNumber = (e) => {
+    const raw = Number(e.target.value);
+    if (Number.isNaN(raw)) {
+      onChange(min);
+    } else {
+      onChange(clamp(raw, min, max));
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <label className="text-xs font-medium text-slate-300">{label}</label>
+        <span className="text-xs text-slate-400">{display}</span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={handleRange}
+        className="mt-2 w-full accent-sky-400"
+      />
+      <input
+        type="number"
+        value={value}
+        onChange={handleNumber}
+        className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-[11px]"
+      />
+    </div>
+  );
+}
+
+function Row({ label, children }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="text-xs text-slate-400">{label}</span>
+      <span className="text-xs font-medium text-slate-100">{children}</span>
+    </div>
+  );
+}
